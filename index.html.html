@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>AKI MP3 BG Remover</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/lamejs/1.2.0/lame.min.js"></script>
+<style>
+  :root{
+    --bg:#12121a;
+    --panel:#1b1b26;
+    --accent:#F5C518;
+    --accent2:#3A9E3A;
+    --text:#EDEDF2;
+    --muted:#8A8AA0;
+    --danger:#D94040;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    font-family:'Segoe UI',system-ui,sans-serif;
+    background:var(--bg);
+    color:var(--text);
+    padding:32px 16px;
+    min-height:100vh;
+  }
+  .wrap{max-width:640px;margin:0 auto;}
+  h1{font-size:26px;margin:0 0 6px;letter-spacing:-0.02em;}
+  p.sub{color:var(--muted);margin:0 0 24px;font-size:14px;}
+
+  .tabs{display:flex;gap:8px;margin-bottom:24px;background:var(--panel);padding:6px;border-radius:12px;}
+  .tab{
+    flex:1;text-align:center;padding:10px;border-radius:8px;cursor:pointer;
+    font-size:14px;font-weight:600;color:var(--muted);transition:.15s;
+  }
+  .tab.active{background:#2a2a3a;color:var(--text);}
+  .panel{display:none;}
+  .panel.active{display:block;}
+
+  .drop{
+    border:2px dashed #35354a;border-radius:14px;padding:36px 20px;text-align:center;
+    cursor:pointer;background:var(--panel);transition:.15s;
+  }
+  .drop.drag{border-color:var(--accent);background:#242433;}
+  .drop span{display:block;color:var(--muted);font-size:13px;margin-top:6px;}
+  input[type=file]{display:none;}
+
+  ul#list{list-style:none;margin:20px 0;padding:0;display:flex;flex-direction:column;gap:8px;}
+  ul#list li{background:var(--panel);border-radius:10px;padding:10px 12px;display:flex;align-items:center;gap:10px;font-size:13px;}
+  ul#list li .name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  ul#list li .order{color:var(--accent);font-weight:700;width:20px;}
+  ul#list li button{background:none;border:none;color:var(--danger);cursor:pointer;font-size:16px;padding:2px 6px;}
+  .moveBtns button{background:none;border:none;color:var(--muted);cursor:pointer;font-size:14px;padding:0 3px;}
+
+  .actions{display:flex;gap:10px;margin-top:20px;}
+  button.primary{
+    flex:1;background:var(--accent);color:#1a1a1a;border:none;border-radius:10px;
+    padding:14px;font-size:15px;font-weight:700;cursor:pointer;
+  }
+  button.primary.green{background:var(--accent2);color:#0e150e;}
+  button.primary:disabled{opacity:.4;cursor:not-allowed;}
+  button.secondary{
+    background:transparent;border:1px solid #35354a;color:var(--text);
+    border-radius:10px;padding:14px 18px;cursor:pointer;
+  }
+
+  #mp3Status,#bgStatus{margin-top:14px;font-size:13px;color:var(--muted);min-height:18px;}
+  .progressBar{height:6px;background:#2a2a3a;border-radius:4px;overflow:hidden;margin-top:8px;display:none;}
+  .progressBar div{height:100%;width:0%;background:var(--accent2);transition:width .2s;}
+
+  #mp3Download,#bgDownload{
+    display:none;margin-top:16px;text-align:center;background:var(--panel);border-radius:12px;padding:18px;
+  }
+  #mp3Download a,#bgDownload a{
+    color:#1a1a1a;background:var(--accent);text-decoration:none;padding:10px 20px;
+    border-radius:8px;font-weight:700;font-size:14px;
+  }
+  #bgDownload a{background:var(--accent2);color:#0e150e;}
+
+  .previews{display:flex;gap:14px;margin-top:20px;}
+  .previewBox{
+    flex:1;
+    background:
+      linear-gradient(45deg,#2a2a3a 25%,transparent 25%) -8px 0,
+      linear-gradient(-45deg,#2a2a3a 25%,transparent 25%) -8px 0,
+      linear-gradient(45deg,transparent 75%,#2a2a3a 75%),
+      linear-gradient(-45deg,transparent 75%,#2a2a3a 75%);
+    background-size:16px 16px;background-color:#1b1b26;border-radius:12px;min-height:200px;
+    display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative;
+  }
+  .previewBox img{max-width:100%;max-height:200px;object-fit:contain;}
+  .previewBox .label{position:absolute;top:8px;left:10px;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>AKI MP3 BG Remover</h1>
+  <p class="sub">Two tools in one page, both running fully in your browser — nothing is uploaded to a server.</p>
+
+  <div class="tabs">
+    <div class="tab active" data-panel="mp3Panel">MP3 Merger</div>
+    <div class="tab" data-panel="bgPanel">Background Remover</div>
+  </div>
+
+  <!-- MP3 MERGER PANEL -->
+  <div class="panel active" id="mp3Panel">
+    <div class="drop" id="mp3Drop">
+      <strong>Click or drop MP3 files here</strong>
+      <span>You can select multiple files at once</span>
+      <input type="file" id="mp3Input" accept="audio/mpeg,audio/mp3" multiple>
+    </div>
+    <ul id="list"></ul>
+    <div class="actions">
+      <button class="primary" id="mergeBtn" disabled>Merge into one MP3</button>
+      <button class="secondary" id="clearBtn">Clear</button>
+    </div>
+    <div class="progressBar" id="mp3ProgressBar"><div id="mp3ProgressFill"></div></div>
+    <div id="mp3Status"></div>
+    <div id="mp3Download">
+      <p style="margin:0 0 10px;font-size:14px;">Your merged file is ready.</p>
+      <a id="mp3DownloadLink" download="merged.mp3">Download merged.mp3</a>
+    </div>
+  </div>
+
+  <!-- BACKGROUND REMOVER PANEL -->
+  <div class="panel" id="bgPanel">
+    <div class="drop" id="bgDrop">
+      <strong>Click or drop an image here</strong>
+      <span>JPG or PNG</span>
+      <input type="file" id="bgInput" accept="image/*">
+    </div>
+    <div class="previews" id="previews" style="display:none;">
+      <div class="previewBox"><span class="label">Original</span><img id="origImg"></div>
+      <div class="previewBox"><span class="label">Result</span><img id="resultImg"></div>
+    </div>
+    <button class="primary green" id="removeBtn" disabled style="margin-top:20px;">Remove background</button>
+    <div id="bgStatus"></div>
+    <div id="bgDownload"><a id="bgDownloadLink" download="background_removed.png">Download PNG</a></div>
+  </div>
+</div>
+
+<script>
+// Tab switching
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById(tab.dataset.panel).classList.add('active');
+  });
+});
+
+/* ---------------- MP3 MERGER ---------------- */
+let files = [];
+const mp3Drop = document.getElementById('mp3Drop');
+const mp3Input = document.getElementById('mp3Input');
+const list = document.getElementById('list');
+const mergeBtn = document.getElementById('mergeBtn');
+const clearBtn = document.getElementById('clearBtn');
+const mp3Status = document.getElementById('mp3Status');
+const mp3ProgressBar = document.getElementById('mp3ProgressBar');
+const mp3ProgressFill = document.getElementById('mp3ProgressFill');
+const mp3DownloadBox = document.getElementById('mp3Download');
+const mp3DownloadLink = document.getElementById('mp3DownloadLink');
+
+mp3Drop.addEventListener('click', () => mp3Input.click());
+mp3Drop.addEventListener('dragover', e => { e.preventDefault(); mp3Drop.classList.add('drag'); });
+mp3Drop.addEventListener('dragleave', () => mp3Drop.classList.remove('drag'));
+mp3Drop.addEventListener('drop', e => {
+  e.preventDefault();
+  mp3Drop.classList.remove('drag');
+  addFiles(e.dataTransfer.files);
+});
+mp3Input.addEventListener('change', () => addFiles(mp3Input.files));
+
+function addFiles(fileList){
+  for(const f of fileList){
+    if(f.type.includes('audio') || f.name.toLowerCase().endsWith('.mp3')) files.push(f);
+  }
+  renderList();
+}
+
+function renderList(){
+  list.innerHTML = '';
+  files.forEach((f, i) => {
+    const li = document.createElement('li');
+    li.innerHTML = `
+      <span class="order">${i+1}</span>
+      <span class="name">${f.name}</span>
+      <span class="moveBtns">
+        <button data-act="up" data-i="${i}" ${i===0?'disabled':''}>▲</button>
+        <button data-act="down" data-i="${i}" ${i===files.length-1?'disabled':''}>▼</button>
+      </span>
+      <button data-act="remove" data-i="${i}">✕</button>
+    `;
+    list.appendChild(li);
+  });
+  mergeBtn.disabled = files.length < 2;
+  mp3DownloadBox.style.display = 'none';
+}
+
+list.addEventListener('click', e => {
+  const btn = e.target.closest('button');
+  if(!btn) return;
+  const i = parseInt(btn.dataset.i);
+  const act = btn.dataset.act;
+  if(act === 'remove') files.splice(i,1);
+  if(act === 'up' && i>0) [files[i-1],files[i]] = [files[i],files[i-1]];
+  if(act === 'down' && i<files.length-1) [files[i+1],files[i]] = [files[i],files[i+1]];
+  renderList();
+});
+
+clearBtn.addEventListener('click', () => {
+  files = [];
+  renderList();
+  mp3Status.textContent = '';
+  mp3DownloadBox.style.display = 'none';
+  mp3ProgressBar.style.display = 'none';
+});
+
+function setMp3Progress(pct){
+  mp3ProgressBar.style.display = 'block';
+  mp3ProgressFill.style.width = pct + '%';
+}
+
+mergeBtn.addEventListener('click', async () => {
+  mergeBtn.disabled = true;
+  mp3DownloadBox.style.display = 'none';
+  mp3Status.textContent = 'Reading files...';
+  setMp3Progress(5);
+
+  try{
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const decoded = [];
+
+    for(let i=0;i<files.length;i++){
+      mp3Status.textContent = `Decoding ${i+1} of ${files.length}: ${files[i].name}`;
+      const arrayBuf = await files[i].arrayBuffer();
+      const audioBuf = await audioCtx.decodeAudioData(arrayBuf.slice(0));
+      decoded.push(audioBuf);
+      setMp3Progress(5 + (i+1)/files.length*35);
+    }
+
+    const sampleRate = decoded[0].sampleRate;
+    const numChannels = 2;
+    let totalLength = 0;
+    decoded.forEach(b => totalLength += b.length);
+
+    const merged = [new Float32Array(totalLength), new Float32Array(totalLength)];
+    let offset = 0;
+    decoded.forEach(buf => {
+      for(let ch=0; ch<numChannels; ch++){
+        const chData = buf.numberOfChannels > ch ? buf.getChannelData(ch) : buf.getChannelData(0);
+        merged[ch].set(chData, offset);
+      }
+      offset += buf.length;
+    });
+
+    mp3Status.textContent = 'Encoding merged audio to MP3...';
+    setMp3Progress(45);
+
+    const mp3Encoder = new lamejs.Mp3Encoder(numChannels, sampleRate, 128);
+    const blockSize = 1152;
+    const mp3Data = [];
+
+    function floatTo16(input){
+      const out = new Int16Array(input.length);
+      for(let i=0;i<input.length;i++){
+        let s = Math.max(-1, Math.min(1, input[i]));
+        out[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+      }
+      return out;
+    }
+
+    const left16 = floatTo16(merged[0]);
+    const right16 = floatTo16(merged[1]);
+
+    for(let i=0; i<left16.length; i+=blockSize){
+      const leftChunk = left16.subarray(i, i+blockSize);
+      const rightChunk = right16.subarray(i, i+blockSize);
+      const mp3buf = mp3Encoder.encodeBuffer(leftChunk, rightChunk);
+      if(mp3buf.length > 0) mp3Data.push(mp3buf);
+      if(i % (blockSize*200) === 0){
+        setMp3Progress(45 + (i/left16.length)*50);
+        await new Promise(r => setTimeout(r,0));
+      }
+    }
+    const end = mp3Encoder.flush();
+    if(end.length > 0) mp3Data.push(end);
+
+    const blob = new Blob(mp3Data, {type:'audio/mp3'});
+    const url = URL.createObjectURL(blob);
+    mp3DownloadLink.href = url;
+    setMp3Progress(100);
+    mp3Status.textContent = `Done — merged ${files.length} files.`;
+    mp3DownloadBox.style.display = 'block';
+  }catch(err){
+    console.error(err);
+    mp3Status.textContent = 'Something went wrong: ' + err.message;
+  }
+  mergeBtn.disabled = false;
+});
+
+/* ---------------- BACKGROUND REMOVER ---------------- */
+let currentFile = null;
+const bgDrop = document.getElementById('bgDrop');
+const bgInput = document.getElementById('bgInput');
+const previews = document.getElementById('previews');
+const origImg = document.getElementById('origImg');
+const resultImg = document.getElementById('resultImg');
+const removeBtn = document.getElementById('removeBtn');
+const bgStatus = document.getElementById('bgStatus');
+const bgDownloadBox = document.getElementById('bgDownload');
+const bgDownloadLink = document.getElementById('bgDownloadLink');
+
+bgDrop.addEventListener('click', () => bgInput.click());
+bgDrop.addEventListener('dragover', e => { e.preventDefault(); bgDrop.classList.add('drag'); });
+bgDrop.addEventListener('dragleave', () => bgDrop.classList.remove('drag'));
+bgDrop.addEventListener('drop', e => {
+  e.preventDefault();
+  bgDrop.classList.remove('drag');
+  if(e.dataTransfer.files[0]) handleImgFile(e.dataTransfer.files[0]);
+});
+bgInput.addEventListener('change', () => {
+  if(bgInput.files[0]) handleImgFile(bgInput.files[0]);
+});
+
+function handleImgFile(file){
+  currentFile = file;
+  const url = URL.createObjectURL(file);
+  origImg.src = url;
+  resultImg.src = '';
+  previews.style.display = 'flex';
+  removeBtn.disabled = false;
+  bgDownloadBox.style.display = 'none';
+  bgStatus.textContent = '';
+}
+
+removeBtn.addEventListener('click', async () => {
+  if(!currentFile) return;
+  removeBtn.disabled = true;
+  bgStatus.textContent = 'Loading model (first time only, then processing)...';
+  try{
+    const { removeBackground } = await import('https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.5.5/dist/browser.mjs');
+    const blob = await removeBackground(currentFile, {
+      progress: (key, current, total) => {
+        bgStatus.textContent = `Working: ${key} ${Math.round((current/total)*100)}%`;
+      }
+    });
+    const url = URL.createObjectURL(blob);
+    resultImg.src = url;
+    bgDownloadLink.href = url;
+    bgStatus.textContent = 'Done.';
+    bgDownloadBox.style.display = 'block';
+  }catch(err){
+    console.error(err);
+    bgStatus.textContent = 'Something went wrong: ' + err.message;
+  }
+  removeBtn.disabled = false;
+});
+</script>
+</body>
+</html>
